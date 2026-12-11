@@ -104,6 +104,7 @@ export class ApmStore {
       const scoreboard=verifiedReplayScoreboard(p);if(!scoreboard||!/^\d+$/.test(p.steam_id))continue;
       const account=Number(BigInt(p.steam_id)-76561197960265728n);if(!Number.isSafeInteger(account)||account<=0||account>4294967295)continue;
       const row={match_id:stored.match_id,start_time:stored.start_time??0,duration:stored.apm_duration_seconds??stored.duration_min*60,
+        game_mode:/^mode_[1-9]\d*$/.test(stored.game_mode??'')?Number(stored.game_mode.slice(5)):undefined,
         player_slot:(p.team==="radiant"?0:128)+scoreboard.team_slot,radiant_win:stored.winner==="radiant",hero_id:scoreboard.hero_id,
         kills:scoreboard.kills,deaths:scoreboard.deaths,assists:scoreboard.assists,
         scoreboard_provenance:{version:scoreboard.version,parser_version:stored.parser_version,resource_slot:scoreboard.resource_slot,team_slot:scoreboard.team_slot}};
@@ -231,7 +232,18 @@ export class ApmStore {
     }).immediate();
   }
   results(accountId: number): SavedResult[] {
-    return (this.db.prepare("SELECT payload_json FROM player_match_results WHERE account_id=?").all(accountId) as {payload_json:string}[]).map(r => JSON.parse(r.payload_json));
+    // Recover metadata for old compact scoreboard rows without loading full replays into JS.
+    const rows=this.db.prepare(`SELECT r.payload_json,
+      COALESCE(json_extract(r.payload_json,'$.game_mode'),json_extract(a.payload_json,'$.game_mode'),
+        CAST(REPLACE(json_extract(p.payload_json,'$.game_mode'),'mode_','') AS INTEGER)) game_mode,
+      COALESCE(json_extract(r.payload_json,'$.lobby_type'),json_extract(a.payload_json,'$.lobby_type')) lobby_type
+      FROM player_match_results r
+      LEFT JOIN match_api_snapshots a ON a.match_id=r.match_id
+      LEFT JOIN parsed_replays p ON p.match_id=r.match_id
+      WHERE r.account_id=?`).all(accountId) as {payload_json:string;game_mode:number|null;lobby_type:number|null}[];
+    return rows.map(r=>({...JSON.parse(r.payload_json),
+      ...(r.game_mode!==null?{game_mode:r.game_mode}:{}),
+      ...(r.lobby_type!==null?{lobby_type:r.lobby_type}:{})}));
   }
   saveMatchApi(data: MatchApi): void {
     if (!Number.isSafeInteger(data.match_id) || data.match_id<=0 || !Array.isArray(data.players) || !data.players.length) return;

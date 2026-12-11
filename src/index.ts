@@ -92,13 +92,13 @@ async function getPlayerProfileData(playerId: number): Promise<{ name: string; r
 
 /**
  * Returns number of days to fetch matches for based on period
- * Returns undefined to use default /recentMatches endpoint (faster, limited to 20)
+ * Uses a date window so event runs cannot crowd regular games out of recent20.
  */
 function getDaysForPeriod(period: StatsPeriod): number | undefined {
   switch (period) {
     case "today":
     case "yesterday":
-      return undefined; // Use fast /recentMatches (20 is enough for 1-2 days)
+      return 3; // Covers yesterday's 06:00 MSK boundary, including late today.
     case "week":
       return 8; // Extra day margin for timezone edge cases
     case "month":

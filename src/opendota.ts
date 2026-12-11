@@ -1,4 +1,5 @@
-import { getApmStore } from "./apm-store.js";
+import { getApmStore, type SavedResult } from "./apm-store.js";
+import { isStatsMatch } from "./match-mode.js";
 import { getAppFetch, isOpenDotaLimited } from "./proxy.js";
 
 const OPENDOTA_API_BASE = "https://api.opendota.com/api";
@@ -118,6 +119,8 @@ async function fetchWithRateLimit(url: string, context: string): Promise<Respons
 }
 
 export interface RecentMatch {
+  game_mode?: number;
+  lobby_type?: number;
   match_id: number;
   player_slot: number;
   radiant_win: boolean;
@@ -207,7 +210,8 @@ export async function fetchRecentMatches(
   } catch (error) {
     if (cached) return preferSavedRecentKda(accountId,cached,days);
     const local = savedRecentMatches(accountId,days);
-    if (local.length) return local;
+    // A known event-only history is a valid empty stats result, even offline.
+    if (local.length || getApmStore().results(accountId).some(m=>!isStatsMatch(m))) return local;
     throw error;
   }
   
@@ -319,6 +323,7 @@ export interface MatchApiPlayer {
 }
 
 export interface MatchApi {
+  lobby_type?: number;
   patch?: number;
   match_id: number;
   duration: number;
@@ -350,8 +355,12 @@ export async function fetchMatchApi(matchId: number): Promise<MatchApi> {
 
 /** Compact result projection only: never fall back to combat-log KDA or load replay JSONs. */
 export function savedRecentMatches(accountId: number, days?:number): RecentMatch[] {
+  return selectSavedRecentMatches(getApmStore().results(accountId), days);
+}
+
+function selectSavedRecentMatches(results: SavedResult[], days?: number): RecentMatch[] {
   const cutoff=days!==undefined&&days>1?Date.now()/1000-days*86400:0;
-  const matches= getApmStore().results(accountId)
+  const matches= results.filter(isStatsMatch)
     .filter(m=>["replay-scoreboard","opendota"].includes(m.result_source)&&Number.isFinite(m.start_time)&&m.start_time>0&&m.start_time>=cutoff)
     .map(m=>({...m,kda_source:m.result_source as "replay-scoreboard"|"opendota"}))
     .sort((a,b)=>b.start_time-a.start_time||b.match_id-a.match_id);
@@ -359,8 +368,13 @@ export function savedRecentMatches(accountId: number, days?:number): RecentMatch
 }
 /** Re-evaluate DB priority on every cache hit: a replay may finish after the API was cached. */
 function preferSavedRecentKda(accountId:number,incoming:RecentMatch[],days?:number):RecentMatch[]{
- const saved=new Map(savedRecentMatches(accountId,days).map(m=>[m.match_id,m]));
+ const results=getApmStore().results(accountId);
+ const metadata=new Map(results.map(m=>[m.match_id,m]));
+ const saved=new Map(selectSavedRecentMatches(results,days).map(m=>[m.match_id,m]));
  const merged:RecentMatch[]=incoming.map(m=>{
+  const known=metadata.get(m.match_id);
+  return {...m,game_mode:m.game_mode??known?.game_mode,lobby_type:m.lobby_type??known?.lobby_type};
+ }).filter(isStatsMatch).map(m=>{
   const local=saved.get(m.match_id);
   if(local?.kda_source==="replay-scoreboard"&&local.hero_id===m.hero_id&&local.player_slot===m.player_slot)
     return {...m,kills:local.kills,deaths:local.deaths,assists:local.assists,kda_source:"replay-scoreboard"};

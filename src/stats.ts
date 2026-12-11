@@ -1,6 +1,7 @@
 import type { SoloStats } from "./solo-nominations.js";
 import type { ReplayNominationStats } from "./replay-nominations.js";
 import type { RecentMatch } from "./opendota.js";
+import { isStatsMatch } from "./match-mode.js";
 
 export interface HeroMatch {
   heroId: number;
@@ -195,6 +196,7 @@ export function filterMatchesByPeriod(
   const periodEnd = getPeriodEndTimestamp(period);
 
   return matches.filter((match) => {
+    if (!isStatsMatch(match)) return false;
     if (match.start_time < periodStart) return false;
     if (periodEnd !== null && match.start_time >= periodEnd) return false;
     return true;

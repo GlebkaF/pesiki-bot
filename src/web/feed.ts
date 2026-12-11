@@ -7,7 +7,10 @@ import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import path from "node:path";
 import { collectApm } from "../apm-collector.js";
 import { PLAYERS } from "../config.js";
-import { fetchRecentMatches, type RecentMatch } from "../opendota.js";
+import type { RecentMatch } from "../opendota.js";
+import { getApmStore } from "../apm-store.js";
+import { isStatsMatch } from "../match-mode.js";
+import { fetchFeedPlayerMatches, feedRecoveryDays } from "./feed-source.js";
 import { getHeroNames } from "../heroes.js";
 
 const CACHE_PATH = path.join(process.env.DATA_DIR || "data", "feed.json");
@@ -53,11 +56,15 @@ function isWin(m: RecentMatch): boolean {
 async function rebuildFeedInternal(): Promise<FeedMatch[]> {
   const previous = await readFile(CACHE_PATH, "utf8").then(s=>JSON.parse(s) as FeedCache).catch(()=>null);
   const byMatch = new Map<number, { m: RecentMatch; player: (typeof PLAYERS)[number] }[]>();
+  const excluded = new Set<number>();
+  const recoveryDays = feedRecoveryDays(previous?.updatedAt);
+  console.log(`[FEED] обновление начато${recoveryDays ? `, восстановление за ${recoveryDays} дней` : ''}`);
 
   for (const player of PLAYERS) {
     try {
-      const matches = await fetchRecentMatches(player.steamId);
-      for (const m of matches.slice(0, MATCHES_PER_PLAYER)) {
+      const matches = await fetchFeedPlayerMatches(player.steamId, recoveryDays);
+      for (const m of getApmStore().results(player.steamId)) if (!isStatsMatch(m)) excluded.add(m.match_id);
+      for (const m of recoveryDays ? matches : matches.slice(0, MATCHES_PER_PLAYER)) {
         const list = byMatch.get(m.match_id) ?? [];
         list.push({ m, player });
         byMatch.set(m.match_id, list);
@@ -79,6 +86,8 @@ async function rebuildFeedInternal(): Promise<FeedMatch[]> {
       matchId,
       startTime: first.start_time,
       duration: first.duration,
+      gameMode: first.game_mode,
+      lobbyType: first.lobby_type,
       win: isWin(first),
       ours: entries
         .map(({ m, player }) => ({
@@ -97,11 +106,13 @@ async function rebuildFeedInternal(): Promise<FeedMatch[]> {
 
   // Never erase known matches because one or all upstream requests failed.
   for (const old of previous?.matches ?? []) {
+    if (excluded.has(old.matchId) || !isStatsMatch({game_mode:old.gameMode,lobby_type:old.lobbyType})) continue;
     const found = matches.find(m=>m.matchId===old.matchId);
     if (!found) matches.push(old);
     else for (const player of old.ours) if (!found.ours.some(p=>p.steamId===player.steamId)) found.ours.push(player);
   }
-  if (!matches.length) throw new Error("Не удалось обновить ленту: нет доступных данных");
+  for (let i=matches.length-1;i>=0;i--) if (excluded.has(matches[i].matchId)) matches.splice(i,1);
+  if (!matches.length && !previous?.matches.length) throw new Error("Не удалось обновить ленту: нет доступных данных");
   matches.sort((a, b) => b.startTime - a.startTime);
 
   await mkdir(path.dirname(CACHE_PATH), { recursive: true });

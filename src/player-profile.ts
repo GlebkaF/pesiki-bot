@@ -5,6 +5,7 @@ import { ApmStore, getApmStore, type ApmRecord } from "./apm-store.js";
 import { HERO_CATALOG } from "./hero-catalog.js";
 import { groupActions } from "./action-counts.js";
 import type { FeedMatch } from "./web/feed.js";
+import { isStatsMatch } from "./match-mode.js";
 export type Period = "7" | "30" | "all";
 export const periodOf = (s: string | null): Period => s === "7" || s === "30" ? s : "all";
 export const heroName = (name: string) => HERO_CATALOG.find(h => h.name.replace(/_/g, "") === (name.startsWith("npc_dota_hero_") ? name : "npc_dota_hero_"+name).replace(/_/g, ""))?.localized_name ?? name;
@@ -17,6 +18,7 @@ export function importFeed(store: ApmStore, matches: FeedMatch[]) {
     store.saveResults(player.steamId, matches.flatMap(m => {
       const p = m.ours.find(p => p.steamId === player.steamId);
       return p ? [{match_id:m.matchId, start_time:m.startTime, duration:m.duration, hero_id:p.heroId,
+        game_mode:m.gameMode,lobby_type:m.lobbyType,
         kills:p.kills, deaths:p.deaths, assists:p.assists, radiant_win:p.win, player_slot:0}] : [];
     }), "feed");
   }
@@ -37,6 +39,7 @@ export function buildProfile(store:ApmStore, account:number, period:Period, now=
       teammates:isSide(p.team)?[...new Set(m.players.filter(x=>x.team===p.team&&x.steam_id!==steam&&ours.has(x.steam_id)).map(x=>ours.get(x.steam_id)!))]:[]});
   }
   const results = store.results(account);
+  const excluded = new Set(results.filter(m=>!isStatsMatch(m)).map(m=>m.match_id));
   for (const m of results) {
     const old = rows.get(m.match_id);
     // Feed snapshots encode own result, not actual side. Use them only for outcome/KDA.
@@ -51,7 +54,7 @@ export function buildProfile(store:ApmStore, account:number, period:Period, now=
       hero:old?.hero??heroName(a.hero),win:old?.win??null,teammates:old?.teammates??[],apm:a});
   }
   const cutoff=period==="all"?0:now/1000-Number(period)*86400;
-  const matches=[...rows.values()].filter(m=>period==="all" || (m.start!==null && m.start>=cutoff && m.start<=now/1000))
+  const matches=[...rows.values()].filter(m=>!excluded.has(m.id) && (period==="all" || (m.start!==null && m.start>=cutoff && m.start<=now/1000)))
     .sort((a,b)=>(b.start??0)-(a.start??0)||b.id-a.id);
   const measured=matches.filter(m=>m.apm!==undefined);
   const detailed=measured.filter(m=>m.apm?.action_counts!==undefined);
