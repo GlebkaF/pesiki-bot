@@ -1,0 +1,30 @@
+name: Diagnose stale feed
+on:
+  push:
+    branches: [codex/diagnose-feed-dec11]
+jobs:
+  diagnose:
+    runs-on: [self-hosted, x260, linux]
+    timeout-minutes: 3
+    steps:
+      - name: Inspect host and feed without modifying production
+        run: |
+          hostname
+          ip -brief address
+          ip route
+          df -h /
+          docker ps --filter name=pesiki --format '{{.Names}} {{.Status}}'
+          python3 - <<'PY'
+          import subprocess
+          lines=subprocess.run(['docker','logs','--since','48h','--tail','20000','pesiki-bot'],capture_output=True,text=True)
+          selected=[x for x in (lines.stdout+lines.stderr).splitlines() if any(k in x for k in ['[FEED]','[OPENDOTA]','SQLITE_','ENOSPC','heap out'])]
+          print('\n'.join(selected[-100:]))
+          PY
+          docker exec -i pesiki-bot node --input-type=module <<'JS'
+          import {readFileSync,statSync} from 'node:fs';
+          const f=JSON.parse(readFileSync('/app/data/feed.json','utf8'));
+          console.log({now:new Date().toISOString(),feedUpdated:new Date(f.updatedAt).toISOString(),fileModified:statSync('/app/data/feed.json').mtime,matches:f.matches.length,syncDisabled:process.env.FEED_SYNC_DISABLED??null});
+          const u=new URL('https://api.opendota.com/api/players/167818283/recentMatches');
+          if(process.env.OPENDOTA_API_KEY)u.searchParams.set('api_key',process.env.OPENDOTA_API_KEY);
+          try{const r=await fetch(u,{signal:AbortSignal.timeout(12000)});console.log('opendota_status',r.status);if(r.ok){const m=await r.json();console.log('latest_match',m[0]?.match_id,m[0]?.start_time);}}catch(e){console.log('opendota_error',e.name,e.cause?.code);}
+          JS
