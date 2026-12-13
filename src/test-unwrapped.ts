@@ -45,14 +45,14 @@ function profile(account: number, games: number, known: number, wins: number, de
   return { account, matches };
 }
 
-// 20 complete games cannot win a rate award, even with extra unscored matches.
+// 29 complete games cannot win a rate award, even with extra unscored matches.
 // A missing scoreboard must not dilute the averages for an eligible player.
 const year = yearReview([
-  profile(1, 20, 20, 20, 22),
-  profile(2, 21, 20, 20, 21),
-  profile(3, 21, 21, 14, 7),
-  profile(4, 24, 21, 14, 7),
-  profile(5, 24, 24, 13, 5),
+  profile(1, 29, 29, 29, 22),
+  profile(2, 30, 29, 29, 21),
+  profile(3, 30, 30, 20, 7),
+  profile(4, 33, 30, 20, 7),
+  profile(5, 33, 33, 19, 5),
 ]);
 assert.deepEqual(year.guests.map(p => p.account), [1]);
 assert.deepEqual(year.regulars.map(p => p.account).sort(), [2, 3, 4, 5]);
@@ -66,9 +66,9 @@ function winners(title: string) {
 assert.deepEqual(winners("Фидер года"), [3, 4]);
 assert.deepEqual(winners("Тащер года"), [3, 4]);
 assert.deepEqual(winners("Задрот года"), [4, 5]);
-assert.ok(year.awards.every(a => a.winners.every(p => p.games > 20)));
+assert.ok(year.awards.every(a => a.winners.every(p => p.games >= 30)));
 
-const unscored = yearReview([profile(6, 21, 0, 0, 0)]);
+const unscored = yearReview([profile(6, 30, 0, 0, 0)]);
 assert.equal(unscored.regulars.length, 1);
 assert.ok(!unscored.awards.some(a => ["Фидер года", "Тащер года"].includes(a.title)));
 console.log("Unwrapped 2026: Moscow dates, shared games, eligibility, missing data and ties passed.");

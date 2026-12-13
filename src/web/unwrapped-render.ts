@@ -1,4 +1,4 @@
-import { yearReview } from "../unwrapped.js";
+import { minGames, yearReview } from "../unwrapped.js";
 import { dossiers } from "../unwrapped-dossier.js";
 import { playerAvatarUrl } from "../player-avatars.js";
 import type { PlayerProfile } from "../player-profile.js";
@@ -74,7 +74,7 @@ function prizes(year: Year) {
         `<a class="winner" href="#p${p.account}">${esc(p.name)}</a>`).join("")}</div>
     </div>`).join("")}</div>
     <details><summary>Как выдаём титулы</summary>
-      <p>В зачёте игроки от 21 матча. Для средних и долей нужен минимум 21 матч с известным показателем. При равенстве титул получают все лидеры.</p>
+      <p>В зачёте игроки от ${minGames} матчей. Для средних и долей нужно минимум ${minGames} матчей с известным показателем. При равенстве титул получают все лидеры.</p>
       <p>«Тащер» побеждает по винрейту, «Фидер» — по среднему числу смертей. Ночные катки стартуют с 00 до 06 по Москве. Неизвестный исход прерывает подтверждённую серию побед.</p>
     </details>
   </section>`;

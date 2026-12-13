@@ -1,4 +1,4 @@
-import type { yearReview } from "./unwrapped.js";
+import { minGames, type yearReview } from "./unwrapped.js";
 
 type Player = ReturnType<typeof yearReview>["regulars"][number];
 type Charge = { story: string; proof: string; end: string };
@@ -8,7 +8,7 @@ function defenseFor(p: Player): string {
   if (p.bestStreak >= 3) {
     evidence.push(`Адвокат предъявил серию побед. Побед подряд — ${p.bestStreak}`);
   }
-  if (p.known >= 21 && p.wins > p.losses) {
+  if (p.known >= minGames && p.wins > p.losses) {
     evidence.push(`Баланс в пользу защиты. Побед — ${p.wins}, поражений — ${p.losses}`);
   }
   const support = p.assistRecord;
@@ -91,14 +91,14 @@ function chargesFor(p: Player): Charge[] {
       end: "Зачесть время в матче в срок наказания. Отпустить прямо с хайграунда.",
     });
   }
-  if (p.scored >= 21 && p.deaths >= p.scored * 8) {
+  if (p.scored >= minGames && p.deaths >= p.scored * 8) {
     charges.push({
       story: "Оказание материальной помощи противнику путём регулярной доставки себя на точку оплаты.",
       proof: `Смертей — ${p.deaths}. Матчей с табло — ${p.scored}`,
       end: "Отпустить под подписку о невыходе на чужой хайграунд без обзора.",
     });
   }
-  if (p.scored >= 21 && p.assists >= p.scored * 14) {
+  if (p.scored >= minGames && p.assists >= p.scored * 14) {
     charges.push({
       story: "Соучастие в особо крупных размерах. В графе «пособник» от частого упоминания ника протёрлась бумага.",
       proof: `Ассистов — ${p.assists}. Матчей с табло — ${p.scored}`,
