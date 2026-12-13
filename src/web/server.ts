@@ -8,6 +8,7 @@ import {renderComparison} from './match-comparison-render.js';
 import {sendText} from "./http-response.js";
 import {readPlayerAvatar} from "../player-avatars.js";
 import {buildPlayerProgress} from "../player-progress.js";
+import { renderUnwrapped } from "./unwrapped-render.js";
 import { loadProfiles, periodOf } from "../player-profile.js";
 import { buildEconomy } from "../profile-economy.js";
 import { renderPlayers, renderPlayer } from "./player-render.js";
@@ -88,6 +89,9 @@ function sendJson(res: ServerResponse, status: number, data: unknown): void {
 async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   const p = url.pathname;
+  if (p === "/unwrapped" && req.method === "GET") {
+    return send(res, 200, renderUnwrapped(loadProfiles("all")));
+  }
   if(p==='/assets/dota-741-minimap.png'&&(req.method==='GET'||req.method==='HEAD')){
     const bytes=await readFile(new URL('./assets/dota-741-minimap.png',import.meta.url));
     const etag='"valve-minimap-741-v1"';
